@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AVD Migration Assessor</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 64 40" aria-hidden="true"><path d="M50 38H15a13 13 0 0 1-2.2-25.8A17 17 0 0 1 45.5 9.6 14.5 14.5 0 0 1 50 38z" fill="#e8edf5"/></svg>
+    <div>
+      <h1>AVD Migration Assessor</h1>
+      <div class="subtitle">Assess AVD session hosts, generate migration runbooks &amp; run them step by step across regions</div>
+      <div id="app-version" class="app-version"></div>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#step-auth" data-step="auth">Sign in</a>
+    <a href="#step-subs" data-step="subs">Subscriptions</a>
+    <a href="#step-discovery" data-step="discovery">Discovery</a>
+    <a href="#step-assess" data-step="assess">Assessment</a>
+    <a href="#step-migrate" data-step="migrate">Migration</a>
+    <a href="#step-readme" data-step="readme">Runbook</a>
+    <a href="#step-migrations" data-step="migrations">Progress</a>
+  </nav>
+  <div class="user">
+    <span id="user-avatar" class="avatar">?</span>
+    <div class="user-text"><strong id="user-name">Not signed in</strong><span id="user-upn"></span></div>
+    <span id="user-badge" class="hidden">Not signed in</span>
+    <button id="btn-signout" class="ghost hidden">Sign out</button>
+  </div>
+</header>
+<main>
+  <div class="disclaimer" role="alert">
+    <strong>⚠ FOR TEST PURPOSES ONLY - NOT FOR PRODUCTION</strong>
+    <p>This project is a test/sample tool provided AS-IS, without warranty of any kind, only to HELP a migration team evaluate migration approaches. It is NOT intended for production use, has NOT been validated for production and is NOT a Microsoft supported product. Review the code, run it only against test or non-production VMs, and have the customer / integrator validate it before any use in production. You remain responsible for backups, change management and for every action executed in your Azure environment.</p>
+  </div>
+  <section id="step-auth" class="card">
+    <h2>1. Sign in to Azure</h2>
+    <p class="muted">All calls are made with <strong>your</strong> identity and are read-only. Tokens stay in memory of this local process.</p>
+    <div class="row">
+      <label><input type="radio" name="method" value="browser" checked> Browser (interactive)</label>
+      <label><input type="radio" name="method" value="devicecode"> Device code</label>
+      <label><input type="radio" name="method" value="cli"> Existing Azure CLI session (<code>az login</code>)</label>
+    </div>
+    <div class="row">
+      <label>Tenant ID (optional) <input id="tenant" type="text" size="40" placeholder="contoso.onmicrosoft.com or GUID"></label>
+      <button id="btn-signin">Sign in</button>
+    </div>
+    <div id="auth-msg"></div>
+  </section>
+
+  <section id="step-subs" class="card hidden">
+    <h2>2. Select subscriptions</h2>
+    <div class="row">
+      <input id="sub-filter" type="search" placeholder="Filter subscriptions">
+      <button id="btn-subs-all" class="secondary">Select all</button>
+      <button id="btn-subs-none" class="secondary">Clear</button>
+    </div>
+    <div id="subs" class="list"></div>
+    <div class="row"><button id="btn-discover">Discover host pools &amp; VMs</button><span id="discover-msg"></span></div>
+  </section>
+
+  <section id="step-discovery" class="card hidden">
+    <h2>3. Discovered host pools and session hosts</h2>
+    <div id="discovery"></div>
+    <fieldset id="assess-options" class="options">
+      <legend>Assessment options</legend>
+      <div class="row target-opts">
+        <span>Target host pools</span><span id="target-pools"></span>
+        <label>Target subnet <select id="target-subnet" class="target-subnet"></select></label>
+        <label>Target region <select id="target-location" class="target-location"><option value="">Host pool region (default)</option></select></label>
+      </div>
+      <div class="row"><span class="muted">The target subnet is one of the subnets already used by the session hosts of the discovered pools; it sets the target region.
+        For a region where no pool has session hosts, the subnets of that region's VNets are proposed once the region is selected.
+        Another region than the pool's session hosts is allowed (Azure Site Recovery, Resource Mover, copy, rebuild).</span></div>
+    </fieldset>
+    <div class="row"><button id="btn-assess">Assess selected VMs</button><span id="assess-msg"></span></div>
+  </section>
+
+  <section id="step-assess" class="card hidden">
+    <h2>4. Assessment</h2>
+    <div id="assessments"></div>
+  </section>
+
+  <section id="step-migrate" class="card hidden">
+    <h2>5. Migration</h2>
+    <p class="muted">Select the VMs to migrate. They must belong to the same source host pool and are migrated to one target host pool. The target and strategy proposed for each VM come from the assessment (change them in the VM box above, or in the migration form). One VM opens its own form; several VMs share one set of parameters.</p>
+    <div id="migrate"></div>
+    <div id="migrate-form" class="vm-apply hidden"></div>
+  </section>
+
+  <section id="step-readme" class="card hidden">
+    <h2>6. Migration runbook</h2>
+    <div class="banner">Assessment complete. Choose a target and a compatible strategy for each VM, then generate a single README.md covering all assessed VMs. Use the button in each VM box for a runbook per VM. To apply the migration from the app, use the Migration block.</div>
+    <div class="row"><button id="btn-readme">Generate README.md for all VMs</button><span id="readme-msg"></span></div>
+    <div id="readme-out" class="hidden">
+      <div class="row"><a id="readme-download" class="button" href="#">Download README.md</a><span id="readme-path" class="muted"></span></div>
+      <div id="readme-preview" class="md-preview"></div>
+    </div>
+  </section>
+
+  <section id="step-migrations" class="card hidden">
+    <h2>7. Migration progress</h2>
+    <p class="muted">Progress of the migrations started from this app. Their state is saved on disk: if the app stops, a step that is running keeps running, and the migrations can be resumed here after the app is restarted.</p>
+    <div id="migrations"></div>
+  </section>
+</main>
+<dialog id="vm-details" class="dialog">
+  <div class="dialog-head"><h2 class="dialog-title"></h2><button class="ghost dialog-close" aria-label="Close">✕ Close</button></div>
+  <div class="dialog-body"></div>
+</dialog>
+<section id="console" class="console" aria-label="Console">
+  <div class="console-resize" title="Drag to resize"></div>
+  <div class="console-bar">
+    <button class="console-toggle ghost" title="Show / hide the console"><span class="console-caret">▾</span> Console</button>
+    <span class="console-badge hidden"></span>
+    <span class="console-last muted"></span>
+    <span class="console-tools">
+      <select class="console-filter" title="Show">
+        <option value="all">Everything</option>
+        <option value="api">Azure API calls (app)</option>
+        <option value="run">Azure CLI and migration steps</option>
+        <option value="app">App events</option>
+      </select>
+      <input class="console-search" type="search" placeholder="Filter text">
+      <label class="console-follow"><input type="checkbox" checked> Follow</label>
+      <button class="console-copy ghost" title="Copy the visible lines">Copy</button>
+      <button class="console-clear ghost" title="Clear the console (the audit logs are kept)">Clear</button>
+    </span>
+  </div>
+  <div class="console-body"></div>
+</section>
+<script src="/static/app.js"></script>
+</body>
+</html>
